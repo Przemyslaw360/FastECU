@@ -37,7 +37,9 @@ bool SerialPortActionsDirect::is_serial_port_open()
 
 bool SerialPortActionsDirect::set_kline_timings(uint32_t parameter, int value)
 {
-    _P1_MAX = value;
+    // Only P1_MAX is adjustable on the direct (non-J2534) serial path
+    if (parameter == SERIAL_P1_MAX)
+        _P1_MAX = value;
     return STATUS_SUCCESS;
 }
 
@@ -383,7 +385,7 @@ QStringList SerialPortActionsDirect::check_serial_ports()
 #if defined(_WIN32) || defined(WIN32) || defined (_WIN64) || defined (WIN64)
     QStringList j2534_interfaces;
     installed_drivers = getAllJ2534DriversNames();
-    for (const QString installed_vendor : installed_drivers.keys())
+    for (const QString &installed_vendor : installed_drivers.keys())
     {
         j2534_interfaces.append(installed_vendor);
     }
@@ -394,13 +396,12 @@ QStringList SerialPortActionsDirect::check_serial_ports()
     return serial_ports;
 }
 
-#if defined(_WIN32) || defined(WIN32) || defined (_WIN64) || defined (WIN64)
-    #if defined(_WIN32) || defined(WIN32)
-        #define REGISTRY_FORMAT QSettings::Registry32Format
-    #else
+#if defined(_WIN32) || defined(WIN32) || defined(_WIN64) || defined(WIN64)
+    #if defined(_WIN64) || defined(WIN64)
         #define REGISTRY_FORMAT QSettings::Registry64Format
+    #else
+        #define REGISTRY_FORMAT QSettings::Registry32Format
     #endif
-
 //Find first connected device
 //TODO find all devices
 QStringList SerialPortActionsDirect::check_j2534_devices(QMap<QString, QString> installed_drivers)
@@ -912,7 +913,6 @@ QByteArray SerialPortActionsDirect::append_ssm_header(QByteArray output)
 QByteArray SerialPortActionsDirect::append_iso9141_header(QByteArray output)
 {
     uint8_t chk_sum = 0;
-    uint8_t msglength = output.length();
 
     output.insert(0, kline_startbyte);
     output.insert(1, kline_target_id);
@@ -1045,6 +1045,9 @@ bool SerialPortActionsDirect::get_is_tx_done()
 {
 #if defined Q_OS_UNIX
     return j2534->get_is_tx_done();
+#else
+    // The Windows J2534 DLL has no TX-done flag; report done so callers never wait on it
+    return true;
 #endif
 }
 
@@ -1164,13 +1167,14 @@ bool SerialPortActionsDirect::get_serial_num(char* serial)
     {
         unsigned int length;
         unsigned char data[256];
-    } outbuf;
+    } outbuf = {};
 
     inbuf.length = 2;
     inbuf.svcid = 5; // info
     inbuf.infosvcid = 1; // serial
 
-    outbuf.length = sizeof(outbuf.data);
+    Q_UNUSED(inbuf) // kept for the disabled vendor serial-number IOCTL below
+    outbuf.length = sizeof(outbuf.data) - 1;
 /*
     if (j2534->PassThruIoctl(devID,TX_IOCTL_APP_SERVICE,&inbuf,&outbuf))
     {
@@ -1220,10 +1224,10 @@ int SerialPortActionsDirect::init_j2534_connection()
     }
 
     // Get J2534 adapter and driver version numbers
-    char strApiVersion[256];
-    char strDllVersion[256];
-    char strFirmwareVersion[256];
-    char strSerial[256];
+    char strApiVersion[256] = {};
+    char strDllVersion[256] = {};
+    char strFirmwareVersion[256] = {};
+    char strSerial[256] = {};
 
     if (j2534->PassThruReadVersion(strApiVersion, strDllVersion, strFirmwareVersion, devID))
     {
@@ -1237,10 +1241,6 @@ int SerialPortActionsDirect::init_j2534_connection()
         return STATUS_ERROR;
     }
 
-    strApiVersion[strlen(strApiVersion)-1] = '\0';
-    strDllVersion[strlen(strDllVersion)-1] = '\0';
-    strFirmwareVersion[strlen(strFirmwareVersion)-1] = '\0';
-    strSerial[strlen(strSerial)-1] = '\0';
     emit LOG_D("J2534 API Version: " + QString(strApiVersion), true, true);
     emit LOG_D("J2534 DLL Version: " + QString(strDllVersion), true, true);
     emit LOG_D("Device Firmware Version: " + QString(strFirmwareVersion), true, true);

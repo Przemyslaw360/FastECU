@@ -3,15 +3,13 @@
 
 FlashEcuSubaruHitachiM32rKline::FlashEcuSubaruHitachiM32rKline(SerialPortActions *serial, FileActions::EcuCalDefStructure *ecuCalDef, QString cmd_type, QWidget *parent)
     : QDialog(parent)
-    , ui(new Ui::EcuOperationsWindow)
     , ecuCalDef(ecuCalDef)
     , cmd_type(cmd_type)
+    , ui(new Ui::EcuOperationsWindow)
 {
     ui->setupUi(this);
 
-    if (cmd_type == "test_write")
-        this->setWindowTitle("Test write ROM " + ecuCalDef->FileName + " to ECU");
-    else if (cmd_type == "write")
+    if (cmd_type == "write")
         this->setWindowTitle("Write ROM " + ecuCalDef->FileName + " to ECU");
     else if (cmd_type == "read")
         this->setWindowTitle("Read ROM from TCU");
@@ -22,6 +20,13 @@ FlashEcuSubaruHitachiM32rKline::FlashEcuSubaruHitachiM32rKline(SerialPortActions
 void FlashEcuSubaruHitachiM32rKline::run()
 {
     this->show();
+
+    if (cmd_type != "read" && cmd_type != "write")
+    {
+        emit LOG_E("Operation '" + cmd_type + "' is not supported with this flash method", true, true);
+        QMessageBox::warning(this, tr("ECU Operation"), "Operation '" + cmd_type + "' is not supported with this flash method!");
+        return;
+    }
 
     int result = STATUS_ERROR;
     set_progressbar_value(0);
@@ -49,14 +54,8 @@ void FlashEcuSubaruHitachiM32rKline::run()
     {
         emit LOG_I("Read memory with flashmethod '" + flash_method + "' and kernel '" + ecuCalDef->Kernel + "'", true, true);
     }
-    else if (cmd_type == "test_write")
-    {
-        test_write = true;
-        emit LOG_I("Test write memory with flashmethod '" + flash_method + "' and kernel '" + ecuCalDef->Kernel + "'", true, true);
-    }
     else if (cmd_type == "write")
     {
-        test_write = false;
         emit LOG_I("Write memory with flashmethod '" + flash_method + "' and kernel '" + ecuCalDef->Kernel + "'", true, true);
     }
 
@@ -95,7 +94,7 @@ void FlashEcuSubaruHitachiM32rKline::run()
                 {
                     emit external_logger("Writing ROM, please wait...");
                     emit LOG_I("Writing ROM to ECU using K-Line", true, true);
-                    result = write_mem(test_write);
+                    result = write_mem();
                 }
             }
             emit external_logger("Finished");
@@ -130,6 +129,7 @@ FlashEcuSubaruHitachiM32rKline::~FlashEcuSubaruHitachiM32rKline()
 
 void FlashEcuSubaruHitachiM32rKline::closeEvent(QCloseEvent *event)
 {
+    Q_UNUSED(event)
     kill_process = true;
 }
 
@@ -151,105 +151,6 @@ int FlashEcuSubaruHitachiM32rKline::connect_bootloader_subaru_ecu_hitachi_kline(
     {
         emit LOG_E("ERROR: Serial port is not open.", true, true);
         return STATUS_ERROR;
-    }
-
-    if (flash_method == "sub_ecu_hitachi_m32r_kline_recovery")
-    {
-        emit LOG_I("Testing with recovery mode", true, true);
-
-        emit LOG_I("Initializing K-Line communications", true, true);
-        serial->change_port_speed("4800");
-
-        output.clear();
-        output.append((uint8_t)0x81);
-        output = add_ssm_header(output, tester_id, target_id, false);
-        
-        emit LOG_I("Wait for response: " + parse_message_to_hex(received), true, false);
-        for (int i = 0; i < 1000; i++)
-        {
-            if (kill_process)
-                return STATUS_ERROR;
-
-            serial->write_serial_data_echo_check(output);
-            //received = serial->read_serial_data(50);
-            received = serial->read_serial_data(50);
-            emit LOG_I(".", false, false);
-            if (received.length() > 5)
-            {
-                //if ((uint8_t)received.at(4) == 0xff)
-                if ((uint8_t)received.at(4) == 0xc1)
-                    break;
-                else
-                    return STATUS_ERROR;
-            }
-        }
-        emit LOG_I("", false, true);
-        
-
-        output.clear();
-        output.append((uint8_t)0x83);
-        output.append((uint8_t)0x00);
-        output = add_ssm_header(output, tester_id, target_id, false);
-        serial->write_serial_data_echo_check(output);
-        
-        received = serial->read_serial_data(50);
-        
-        if ((uint8_t)received.at(4) != 0xC3)
-            return STATUS_ERROR;
-
-        output.clear();
-        output.append((uint8_t)0x27);
-        output.append((uint8_t)0x01);
-        output = add_ssm_header(output, tester_id, target_id, false);
-        serial->write_serial_data_echo_check(output);
-        
-        received = serial->read_serial_data(50);
-        
-        if ((uint8_t)received.at(4) != 0x67)
-            return STATUS_ERROR;
-
-        seed.append(received.at(6));
-        seed.append(received.at(7));
-        seed.append(received.at(8));
-        seed.append(received.at(9));
-
-        msg = parse_message_to_hex(seed);
-        emit LOG_I("Received seed: " + msg, true, true);
-
-        seed_key = generate_seed_key(seed);
-
-        msg = parse_message_to_hex(seed_key);
-        emit LOG_I("Calculated seed key: " + msg, true, true);
-
-        emit LOG_I("Sending seed key to ECU", true, true);
-
-        output.clear();
-        output.append((uint8_t)0x27);
-        output.append((uint8_t)0x02);
-        output.append(seed_key);
-        output = add_ssm_header(output, tester_id, target_id, false);
-        serial->write_serial_data_echo_check(output);
-        received = serial->read_serial_data(50);
-        if ((uint8_t)received.at(4) != 0x67)
-            return STATUS_ERROR;
-
-        emit LOG_I("Seed key ok", true, true);
-
-        output.clear();
-        output.append((uint8_t)0x10);
-        output.append((uint8_t)0x85);
-        output.append((uint8_t)0x02);
-        output = add_ssm_header(output, tester_id, target_id, false);
-        serial->write_serial_data_echo_check(output);
-        received = serial->read_serial_data(50);
-        if ((uint8_t)received.at(4) != 0x50)
-            return STATUS_ERROR;
-
-        emit LOG_I("Start diagnostic session ok", true, true);
-
-        kernel_alive = true;
-
-        return STATUS_SUCCESS;
     }
 
     serial->change_port_speed("15625");
@@ -549,7 +450,7 @@ int FlashEcuSubaruHitachiM32rKline::read_mem(uint32_t start_addr, uint32_t lengt
         emit LOG_I("ECU ID = " + ecuid, true, true);
 
         received = send_subaru_sid_b8_change_baudrate_38400();
-        if (received == "" || (uint8_t)received.at(4) != 0xf8)
+        if (received.length() < 5 || (uint8_t)received.at(4) != 0xf8)
             return STATUS_ERROR;
 
         serial->change_port_speed("38400");
@@ -557,7 +458,7 @@ int FlashEcuSubaruHitachiM32rKline::read_mem(uint32_t start_addr, uint32_t lengt
         // Checking connection after baudrate change with SSM Init
         received = send_sid_bf_ssm_init();
         emit LOG_D("Init response: " + parse_message_to_hex(received), true, true);
-        if (received == "" || (uint8_t)received.at(4) != 0xff)
+        if (received.length() < 5 || (uint8_t)received.at(4) != 0xff)
             return STATUS_ERROR;
     }
 
@@ -569,7 +470,6 @@ int FlashEcuSubaruHitachiM32rKline::read_mem(uint32_t start_addr, uint32_t lengt
     uint32_t skip_start = start_addr & (pagesize - 1); //if unaligned, we'll be receiving this many extra bytes
     uint32_t addr = start_addr - skip_start;
     uint32_t willget = (skip_start + length + pagesize - 1) & ~(pagesize - 1);
-    uint32_t len_done = 0;  //total data written to file
 
     timer.start();
 
@@ -592,7 +492,7 @@ int FlashEcuSubaruHitachiM32rKline::read_mem(uint32_t start_addr, uint32_t lengt
             return STATUS_ERROR;
 
         uint32_t numblocks = 1;
-        unsigned curspeed = 0, tleft;
+        unsigned curspeed = 0, tleft = 0;
         float pleft = 0;
         unsigned long chrono;
 
@@ -653,7 +553,6 @@ int FlashEcuSubaruHitachiM32rKline::read_mem(uint32_t start_addr, uint32_t lengt
         msg = QString("Kernel read addr: 0x%1 length: 0x%2, %3 B/s %4 s").arg(start_address).arg(block_len).arg(curspeed, 6, 10, QLatin1Char(' ')).arg(tleft, 6, 10, QLatin1Char(' ')).toUtf8();
         emit LOG_I(msg, true, true);
 
-        len_done += cplen;
         addr += (numblocks * pagesize);
         willget -= pagesize;
     }
@@ -664,7 +563,7 @@ int FlashEcuSubaruHitachiM32rKline::read_mem(uint32_t start_addr, uint32_t lengt
     return STATUS_SUCCESS;
 }
 
-int FlashEcuSubaruHitachiM32rKline::write_mem(bool test_write)
+int FlashEcuSubaruHitachiM32rKline::write_mem()
 {
     QByteArray received;
     QByteArray filedata;
@@ -725,7 +624,7 @@ int FlashEcuSubaruHitachiM32rKline::write_mem(bool test_write)
         {
             if (block_modified[blockno])
             {
-                if (reflash_block(&data_array[flashdevices[mcu_type_index].fblocks->start], &flashdevices[mcu_type_index], blockno, test_write))
+                if (reflash_block(&data_array[flashdevices[mcu_type_index].fblocks->start], &flashdevices[mcu_type_index], blockno))
                 {
                     emit LOG_I("Block " + QString::number(blockno) + " reflash failed.", true, true);
                     return STATUS_ERROR;
@@ -753,7 +652,7 @@ int FlashEcuSubaruHitachiM32rKline::write_mem(bool test_write)
  * @return received response
  */
 
-int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const struct flashdev_t *fdt, unsigned blockno, bool test_write)
+int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const struct flashdev_t *fdt, unsigned blockno)
 {
     uint32_t start_address;//, end_addr;
     uint32_t pl_len;
@@ -765,7 +664,7 @@ int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const 
     uint32_t byteindex = fdt->fblocks[blockno].start;
     uint8_t blocksize = 0x80;
     unsigned long chrono;
-    unsigned curspeed, tleft;
+    unsigned curspeed = 0, tleft = 9999;
     QElapsedTimer timer;
 
     QByteArray output;
@@ -776,7 +675,7 @@ int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const 
 
     if (blockno >= fdt->numblocks) {
         emit LOG_E("Block " + QString::number(blockno) + " out of range !", true, true);
-        return -1;
+        return STATUS_ERROR;
     }
 
     start_address = fdt->fblocks[blockno].start;
@@ -804,10 +703,13 @@ int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const 
     delay(200);
 
     received = serial->read_serial_data(200);
-    
 
-    if (received == "" || (uint8_t)received.at(4) != 0x74)
-    return STATUS_ERROR;
+    if (received.length() < 5 || (uint8_t)received.at(4) != 0x74)
+    {
+        emit LOG_E("Setting flash start & length failed!", true, true);
+        emit LOG_E("Response: " + parse_message_to_hex(received), true, true);
+        return STATUS_ERROR;
+    }
 
     delay(200);
 
@@ -851,10 +753,10 @@ int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const 
         }
         delay(500);
     }
-    if (received == "")
+    if (received.length() <= 5)
     {
         emit LOG_E("", false, true);
-        emit LOG_E("Flash erase failed, no answer from ECU!", true, true);
+        emit LOG_E("Flash erase failed, no valid answer from ECU!", true, true);
         emit LOG_E("Response: " + parse_message_to_hex(received), true, true);
 
         return STATUS_ERROR;
@@ -870,7 +772,7 @@ int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const 
     for (blockctr = 0; blockctr < maxblocks; blockctr++)
     {
         if (kill_process)
-            return 0;
+            return STATUS_ERROR;
 
         blockaddr = start_address + blockctr * blocksize;
         output.clear();
@@ -886,16 +788,12 @@ int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const 
         serial->write_serial_data_echo_check(output);
 
         received = serial->read_serial_data(serial_read_timeout);
-        
 
-        if (received.length() > 4)
+        if (received.length() < 5 || (uint8_t)received.at(4) != 0x76)
         {
-            if ((uint8_t)received.at(4) != 0x76)
-            {
-                emit LOG_I("Write data failed!", true, true);
-                
-                return STATUS_ERROR;
-            }
+            emit LOG_E("Write data failed at address 0x" + QString("%1").arg(blockaddr,8,16,QLatin1Char('0')).toUpper() + "!", true, true);
+            emit LOG_E("Response: " + parse_message_to_hex(received), true, true);
+            return STATUS_ERROR;
         }
 
         QString start_address = QString("%1").arg(start,8,16,QLatin1Char('0'));
@@ -943,13 +841,10 @@ int FlashEcuSubaruHitachiM32rKline::reflash_block(const uint8_t *newdata, const 
     serial->write_serial_data_echo_check(output);
     delay(50);
     received = serial->read_serial_data(1000);
-    if (received != "")
+    if (received.length() < 7 || (uint8_t)received.at(4) != 0x71 || (uint8_t)received.at(5) != 0x01 || (uint8_t)received.at(6) != 0x02)
     {
-        
-    }
-    else if (received == "" || (uint8_t)received.at(4) != 0x71 || (uint8_t)received.at(5) != 0x01 || (uint8_t)received.at(6) != 0x02)
-    {
-        emit LOG_E("No or bad response received", true, true);
+        emit LOG_E("Checksum verify failed, no or bad response received!", true, true);
+        emit LOG_E("Response: " + parse_message_to_hex(received), true, true);
         return STATUS_ERROR;
     }
     emit LOG_I("Checksum verified...", true, true);
@@ -1282,7 +1177,6 @@ QByteArray FlashEcuSubaruHitachiM32rKline::send_subaru_sid_b8_change_baudrate_38
     QByteArray output;
     QByteArray received;
     QByteArray msg;
-    uint8_t loop_cnt = 0;
 
     output.clear();
     output.append((uint8_t)0xB8);

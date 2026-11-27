@@ -36,9 +36,11 @@
 #include "modules/checksum/checksum_ecu_subaru_hitachi_m32r_can.h"
 #include "modules/checksum/checksum_ecu_subaru_hitachi_sh7058.h"
 #include "modules/checksum/checksum_ecu_subaru_hitachi_sh72543r.h"
+#include "modules/checksum/checksum_ecu_subaru_rh850_di.h"
 
 #include "modules/checksum/checksum_tcu_subaru_denso_sh7055.h"
 #include "modules/checksum/checksum_tcu_subaru_hitachi_m32r_can.h"
+#include "modules/checksum/checksum_tcu_subaru_hitachi_m32r_kline.h"
 #include "modules/checksum/checksum_tcu_mitsu_mh8104_can.h"
 
 #include <kernelmemorymodels.h>
@@ -65,7 +67,7 @@ public:
     struct ConfigValuesStructure {
         QString software_name = "FastECU";
         QString software_title = "FastECU";
-        QString software_version = "0.1.0-beta.5";
+        QString software_version = "0.1.0-beta.7";
 
         QString serial_port = "ttyUSB0";
         QString baudrate = "4800";

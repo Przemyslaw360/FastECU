@@ -16,22 +16,52 @@ DEFINES += QT_DEPRECATED_WARNINGS #QT_SSL
 # You can also select to disable deprecated APIs only up to a certain version of Qt.
 #DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
 
+#Windows common
 win32 {
-    #LIBS += -LC:\Qt\5.9.9\mingw53_32\lib\libQt5OpenGL.a -lopengl32 -lsetupapi
-    #OpenSSL library must be stated first because in case
-    #of static build it cannot be linked static, dynamic only
-    QMAKE_LFLAGS += -L\"C:\Program Files (x86)\OpenSSL-Win32\bin\" \
-                    -L\"C:\Program Files\OpenSSL-Win32\bin\" \
-                    -lcrypto-3
-    LIBS += -lopengl32 -lsetupapi
-    SOURCES += \
-    serial_port/J2534_win.cpp
-    HEADERS += \
-    serial_port/J2534_win.h
-    HEADERS += \
-    serial_port/J2534_tactrix_win.h
-    INCLUDEPATH += "C:\Program Files (x86)\OpenSSL-Win32\include" "C:\Program Files\OpenSSL-Win32\include"
+    SOURCES += serial_port/J2534_win.cpp
+    HEADERS += serial_port/J2534_win.h \
+               serial_port/J2534_tactrix_win.h
 }
+
+#Windows x32 specific
+win32:contains(QT_ARCH, i386):{
+    #LIBS += -LC:\Qt\5.9.9\mingw53_32\lib\libQt5OpenGL.a -lopengl32 -lsetupapi
+    message(Building x32)
+    contains(QMAKE_HOST.os, Windows) {
+        #OpenSSL library must be stated first because in case
+        #of static build it cannot be linked static, dynamic only
+        QMAKE_LFLAGS += -L$$shell_quote(C:\Program Files (x86)\OpenSSL-Win32\bin) \
+                        -L$$shell_quote(C:\Program Files\OpenSSL-Win32\bin) \
+                        -lcrypto-3
+        INCLUDEPATH += $$quote(C:\Program Files (x86)\OpenSSL-Win32\include) \
+                       $$quote(C:\Program Files\OpenSSL-Win32\include)
+    } else {
+        # Cross-compiling on Linux (MXE): OpenSSL comes from the toolchain
+        # sysroot and links statically into the .exe
+        LIBS += -lcrypto -lws2_32 -lcrypt32 -luser32 -ladvapi32
+    }
+    LIBS += -lopengl32 -lsetupapi
+}
+
+#Windows x64 specific
+win32:contains(QT_ARCH, x86_64):{
+    message(Building x64)
+    contains(QMAKE_HOST.os, Windows) {
+        INCLUDEPATH +=  $$[QT_INSTALL_PREFIX]/../../Tools/OpenSSLv3/Win_x64/include \
+                        $$[QT_INSTALL_PREFIX]/../Tools/OpenSSLv3/Win_x64/include \
+                        $$quote(C:\Program Files\OpenSSL-Win64\include)
+
+        LIBS += -L$$[QT_INSTALL_PREFIX]/../../Tools/OpenSSLv3/Win_x64/lib \
+                -L$$[QT_INSTALL_PREFIX]/../Tools/OpenSSLv3/Win_x64/lib \
+                -L$$shell_quote(C:\Program Files\OpenSSL-Win64\lib)
+    } else {
+        # Cross-compiling on Linux (MXE): OpenSSL comes from the toolchain
+        # sysroot and links statically into the .exe
+
+    }
+    LIBS += -lcrypto
+}
+
 unix {
     LIBS += -lcrypto
     SOURCES += \
@@ -72,7 +102,6 @@ SOURCES += \
     dataterminal.cpp \
     definition_file_convert.cpp \
     dtc_operations.cpp \
-    ecu_operations.cpp \
     file_actions.cpp \
     file_defs_ecuflash.cpp \
     file_defs_romraider.cpp \
@@ -103,9 +132,11 @@ SOURCES += \
     modules/checksum/checksum_ecu_subaru_hitachi_m32r_kline.cpp \
     modules/checksum/checksum_ecu_subaru_hitachi_sh7058.cpp \
     modules/checksum/checksum_ecu_subaru_hitachi_sh72543r.cpp \
+    modules/checksum/checksum_ecu_subaru_rh850_di.cpp \
     modules/checksum/checksum_tcu_mitsu_mh8104_can.cpp \
     modules/checksum/checksum_tcu_subaru_denso_sh7055.cpp \
     modules/checksum/checksum_tcu_subaru_hitachi_m32r_can.cpp \
+    modules/checksum/checksum_tcu_subaru_hitachi_m32r_kline.cpp \
     modules/ecu/flash_ecu_subaru_denso_1n83m_1_5m_can.cpp \
     modules/ecu/flash_ecu_subaru_denso_1n83m_4m_can.cpp \
     modules/ecu/flash_ecu_subaru_denso_mc68hc16y5_02.cpp \
@@ -120,6 +151,7 @@ SOURCES += \
     modules/ecu/flash_ecu_subaru_hitachi_m32r_kline.cpp \
     modules/ecu/flash_ecu_subaru_hitachi_sh7058_can.cpp \
     modules/ecu/flash_ecu_subaru_hitachi_sh72543r_can.cpp \
+    modules/ecu/flash_ecu_subaru_rh850_di_can.cpp \
     modules/ecu/flash_ecu_subaru_mitsu_m32r_kline.cpp \
     modules/ecu/flash_ecu_subaru_unisia_jecs.cpp \
     modules/ecu/flash_ecu_subaru_unisia_jecs_m32r.cpp \
@@ -149,7 +181,6 @@ HEADERS += \
     dataterminal.h \
     definition_file_convert.h \
     dtc_operations.h \
-    ecu_operations.h \
     error_codes.h \
     file_actions.h \
     get_key_operations_subaru.h \
@@ -177,9 +208,11 @@ HEADERS += \
     modules/checksum/checksum_ecu_subaru_hitachi_m32r_kline.h \
     modules/checksum/checksum_ecu_subaru_hitachi_sh7058.h \
     modules/checksum/checksum_ecu_subaru_hitachi_sh72543r.h \
+    modules/checksum/checksum_ecu_subaru_rh850_di.h \
     modules/checksum/checksum_tcu_mitsu_mh8104_can.h \
     modules/checksum/checksum_tcu_subaru_denso_sh7055.h \
     modules/checksum/checksum_tcu_subaru_hitachi_m32r_can.h \
+    modules/checksum/checksum_tcu_subaru_hitachi_m32r_kline.h \
     modules/ecu/flash_ecu_subaru_denso_1n83m_1_5m_can.h \
     modules/ecu/flash_ecu_subaru_denso_1n83m_4m_can.h \
     modules/ecu/flash_ecu_subaru_denso_mc68hc16y5_02.h \
@@ -194,6 +227,7 @@ HEADERS += \
     modules/ecu/flash_ecu_subaru_hitachi_m32r_kline.h \
     modules/ecu/flash_ecu_subaru_hitachi_sh7058_can.h \
     modules/ecu/flash_ecu_subaru_hitachi_sh72543r_can.h \
+    modules/ecu/flash_ecu_subaru_rh850_di_can.h \
     modules/ecu/flash_ecu_subaru_mitsu_m32r_kline.h \
     modules/ecu/flash_ecu_subaru_unisia_jecs.h \
     modules/ecu/flash_ecu_subaru_unisia_jecs_m32r.h \
@@ -272,23 +306,19 @@ DISTFILES += \
     config/protocols.cfg \
     external/FastECU-mc68hc16-bdm.ino \
     fastecu.rc \
-    flatpak/fi.fastecu.FastECU.desktop \
-    flatpak/fi.fastecu.FastECU.ico \
-    flatpak/fi.fastecu.FastECU.metainfo.xml \
-    flatpak/fi.fastecu.FastECU.yml \
-    flatpak/fi.fastecu.FastECU_128x128.png \
-    flatpak/fi.fastecu.FastECU_16x16.png \
-    flatpak/fi.fastecu.FastECU_256x256.png \
-    flatpak/fi.fastecu.FastECU_32x32.png \
-    flatpak/fi.fastecu.FastECU_64x64.png \
-    flatpak/resources/fi.fastecu.FastECU.desktop \
-    flatpak/resources/fi.fastecu.FastECU.ico \
-    flatpak/resources/fi.fastecu.FastECU.metainfo.xml \
-    flatpak/resources/fi.fastecu.FastECU_128x128.png \
-    flatpak/resources/fi.fastecu.FastECU_16x16.png \
-    flatpak/resources/fi.fastecu.FastECU_256x256.png \
-    flatpak/resources/fi.fastecu.FastECU_32x32.png \
-    flatpak/resources/fi.fastecu.FastECU_64x64.png \
+    deployment/build_flatpak.sh \
+    deployment/build_linux_appimage.sh \
+    deployment/build_windows.sh \
+    deployment/flatpak/fi.fastecu.FastECU.yml \
+    deployment/flatpak/resources/fi.fastecu.FastECU.desktop \
+    deployment/flatpak/resources/fi.fastecu.FastECU.ico \
+    deployment/flatpak/resources/fi.fastecu.FastECU.metainfo.xml \
+    deployment/flatpak/resources/fi.fastecu.FastECU_128x128.png \
+    deployment/flatpak/resources/fi.fastecu.FastECU_16x16.png \
+    deployment/flatpak/resources/fi.fastecu.FastECU_256x256.png \
+    deployment/flatpak/resources/fi.fastecu.FastECU_32x32.png \
+    deployment/flatpak/resources/fi.fastecu.FastECU_64x64.png \
+    deployment/linux/Containerfile \
     hexedit/images/find.png \
     hexedit/images/open.png \
     hexedit/images/qhexedit.ico \
